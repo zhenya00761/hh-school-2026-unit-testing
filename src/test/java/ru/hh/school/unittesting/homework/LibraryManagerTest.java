@@ -1,15 +1,18 @@
 package ru.hh.school.unittesting.homework;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 class LibraryManagerTest {
 
   @Mock
@@ -20,25 +23,32 @@ class LibraryManagerTest {
 
   @BeforeEach
   void setUp() {
-    MockitoAnnotations.openMocks(this);
-    libraryManager = new LibraryManager(notificationService,
-        userService);
+    libraryManager = new LibraryManager(notificationService, userService);
   }
 
   @Test
-  void addNewBook() {
+  void addNewNotExistentBook(){
+    libraryManager.addBook("book1", 1);
+
+    assertEquals(1, libraryManager.getAvailableCopies("book1"));
+  }
+
+  @Test
+  void addNewExistentBook(){
     libraryManager.addBook("book1", 5);
+    libraryManager.addBook("book1", 8);
+
+    assertEquals(13, libraryManager.getAvailableCopies("book1"));
+  }
+
+  @Test
+  @Disabled("В исходном методе нет проверки на отрицательное количество книг при добавлении," +
+      "есть вероятность, что в будщем может произойти ошибка из-за этого")
+  void addNewBookWithNegativeCount(){
+    libraryManager.addBook("book1", 5);
+    libraryManager.addBook("book1", -10);
 
     assertEquals(5, libraryManager.getAvailableCopies("book1"));
-  }
-
-  @Test
-  void addExistentBookShouldPlusCnt() {
-    libraryManager.addBook("book1", 3);
-
-    libraryManager.addBook("book1", 5);
-
-    assertEquals(8, libraryManager.getAvailableCopies("book1"));
   }
 
   @Test
@@ -48,20 +58,18 @@ class LibraryManagerTest {
 
   @ParameterizedTest
   @CsvSource({
-      // Все обычное
+      // Обычные книги и пользователи
       "0,  false, false, 0.00",
       "5,  false, false, 2.50",
-
-      // Только книги-бестселлеры
+      // Только бестселлеры
       "5,  true,  false, 3.75",
-
       // Только премиум пользователи
       "5,  false, true,  2.00",
-
       // Бестселлеры + Премиум
       "5,  true,  true,  3.00"
   })
-  void calculateDynamicLateFeeCorrectReturnForAllTypes(
+
+  void calculateDynamicLateFeeShouldCorrectReturnForAllTypesOfBooksAndPersons(
       int overdueDays,
       boolean isBestseller,
       boolean isPremium,
@@ -74,12 +82,12 @@ class LibraryManagerTest {
     );
 
     assertEquals(exceptedFee, fee,
-        String.format("Дни = %d, бестселлер = %s, премиум = %s",
+        String.format("Кол-во дней = %d, бестселлер = %s, премиум = %s",
             overdueDays, isBestseller, isPremium));
   }
 
   @Test
-  void throwExceptionForNegativeDays() {
+  void throwExceptionForNegativeDaysInCalculateDynamicLateFee() {
     var exception = assertThrows(
         IllegalArgumentException.class,
         () -> libraryManager.calculateDynamicLateFee(-1, true, false)
@@ -89,18 +97,18 @@ class LibraryManagerTest {
 
   @Test
   void borrowBookShouldBeTrue() {
-    libraryManager.addBook("book1", 10);
-    when(userService.isUserActive("user1")).thenReturn(true);
+    libraryManager.addBook("book", 5);
+    when(userService.isUserActive("user")).thenReturn(true);
 
-    boolean borrowBookResult = libraryManager.borrowBook("book1", "user1");
+    boolean result = libraryManager.borrowBook("book", "user");
 
-    assertTrue(borrowBookResult);
-    assertEquals(9, libraryManager.getAvailableCopies("book1"));
-    verify(notificationService).notifyUser("user1", "You have borrowed the book: book1");
+    assertTrue(result);
+    assertEquals(4, libraryManager.getAvailableCopies("book"));
+    verify(notificationService).notifyUser("user", "You have borrowed the book: book");
   }
 
   @Test
-  void borrowBookShouldBeFalseByUser() {
+  void borrowBookShouldBeFalseByInactiveUser() {
     libraryManager.addBook("book1", 10);
     when(userService.isUserActive("user1")).thenReturn(false);
 
@@ -112,7 +120,7 @@ class LibraryManagerTest {
   }
 
   @Test
-  void borrowBookShouldBeFalseByCntBook(){
+  void borrowBookShouldBeFalseByCountBook(){
     libraryManager.addBook("book1", 0);
     when(userService.isUserActive("user1")).thenReturn(true);
 
@@ -161,7 +169,7 @@ class LibraryManagerTest {
   }
 
   @Test
-  void returnBookShoudBeFalseByUserNotBorrowBook() {
+  void returnBookShouldBeFalseByUserNotBorrowBook() {
     libraryManager.addBook("book1", 10);
 
     boolean result = libraryManager.returnBook("book1", "user1");
@@ -170,5 +178,4 @@ class LibraryManagerTest {
     assertEquals(10, libraryManager.getAvailableCopies("book1"));
     verify(notificationService, never()).notifyUser(anyString(), anyString());
   }
-
 }
